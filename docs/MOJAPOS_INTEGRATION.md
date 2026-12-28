@@ -1,0 +1,3 @@
+# MojaPOS integration
+
+No endpoint, request format or credentials are assumed. Obtain authorized sandbox and production documentation covering authentication, payment initiation, transaction status, signed callbacks, settlement, fees, refunds/reversals, reference uniqueness and reconciliation. Agree on fund custody and disbursement with the provider. Payment service is deliberately non-operational in Phase 1; provider flags cannot activate real payments. Future implementation must authenticate confirmations, use transactional idempotency, keep mock and real data isolated, and expose only a safe public reference.

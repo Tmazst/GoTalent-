@@ -1,0 +1,53 @@
+import os
+from pathlib import Path
+from flask import Flask, render_template
+from dotenv import load_dotenv
+from .extensions import db, migrate, login, csrf, limiter
+
+def create_app(config=None):
+    load_dotenv()
+    app = Flask(__name__, instance_relative_config=True)
+    app.config.from_mapping(
+        SECRET_KEY=os.getenv("SECRET_KEY"),
+        SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL"),
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "false").lower()=="true",
+        RATELIMIT_STORAGE_URI=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
+        MAX_CONTENT_LENGTH=8*1024*1024,
+    )
+    if config:
+        app.config.update(config)
+    if not app.config["SECRET_KEY"] or not app.config["SQLALCHEMY_DATABASE_URI"]:
+        raise RuntimeError("Configure SECRET_KEY and DATABASE_URL before starting GoTalent.")
+    # Phase 1 has no payment execution route, even if environment flags are changed.
+    app.config.update(PAYMENTS_ENABLED=False, FUNDRAISING_ENABLED=False, DISBURSEMENTS_ENABLED=False)
+    Path(app.instance_path, "private_uploads").mkdir(parents=True, exist_ok=True)
+    db.init_app(app)
+    migrate.init_app(app, db)
+    login.init_app(app)
+    login.login_view = "auth.login"
+    csrf.init_app(app)
+    limiter.init_app(app)
+    from .models import User
+    @login.user_loader
+    def load_user(user_id):
+        user = db.session.get(User, int(user_id)) if user_id.isdigit() else None
+        return user if user and user.active else None
+    from .blueprints import public, auth, applicant, admin
+    for bp in (public.bp, auth.bp, applicant.bp, admin.bp):
+        app.register_blueprint(bp)
+    from .cli import register_commands
+    register_commands(app)
+    @app.after_request
+    def secure(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        if app.config["SESSION_COOKIE_SECURE"]:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+    for code in (400, 403, 404, 429, 503):
+        app.register_error_handler(code, lambda e: (render_template("error.html", error=e), e.code))
+    return app
