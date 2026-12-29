@@ -16,6 +16,7 @@ def create_app(config=None):
         SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "false").lower()=="true",
         RATELIMIT_STORAGE_URI=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
         MAX_CONTENT_LENGTH=8*1024*1024,
+        KYC_TEST_UPLOADS_ENABLED=os.getenv("KYC_TEST_UPLOADS_ENABLED", "false").lower()=="true",
     )
     if config:
         app.config.update(config)
@@ -33,7 +34,10 @@ def create_app(config=None):
         app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
     # Phase 1 has no payment execution route, even if environment flags are changed.
     app.config.update(PAYMENTS_ENABLED=False, FUNDRAISING_ENABLED=False, DISBURSEMENTS_ENABLED=False)
-    Path(app.instance_path, "private_uploads").mkdir(parents=True, exist_ok=True)
+    private_dir = Path(app.config.get("KYC_STORAGE_DIRECTORY", Path(app.instance_path, "private_uploads", "kyc")))
+    private_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+    private_dir.chmod(0o700)
+    app.config["KYC_STORAGE_DIRECTORY"] = str(private_dir)
     db.init_app(app)
     migrate.init_app(app, db)
     login.init_app(app)
@@ -45,8 +49,8 @@ def create_app(config=None):
     def load_user(user_id):
         user = db.session.get(User, int(user_id)) if user_id.isdigit() else None
         return user if user and user.active else None
-    from .blueprints import public, auth, applicant, admin
-    for bp in (public.bp, auth.bp, applicant.bp, admin.bp):
+    from .blueprints import public, auth, applicant, admin, kyc
+    for bp in (public.bp, auth.bp, applicant.bp, admin.bp, kyc.bp):
         app.register_blueprint(bp)
     from .cli import register_commands
     register_commands(app)
@@ -59,6 +63,6 @@ def create_app(config=None):
         if app.config["SESSION_COOKIE_SECURE"]:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
-    for code in (400, 403, 404, 429, 503):
+    for code in (400, 403, 404, 409, 413, 429, 503):
         app.register_error_handler(code, lambda e: (render_template("error.html", error=e), e.code))
     return app

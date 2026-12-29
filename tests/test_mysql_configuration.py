@@ -18,7 +18,7 @@ def test_mysql_ddl_compiles():
         "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:"})
     with app.app_context():
         statements = [str(CreateTable(t).compile(dialect=mysql.dialect())) for t in db.metadata.sorted_tables]
-        assert len(statements) == 20
+        assert len(statements) == 21
         assert all("CREATE TABLE" in s for s in statements)
         assert any("NUMERIC(14, 2)" in s for s in statements)
 
@@ -29,4 +29,4 @@ def test_mysql_migration_offline(capsys):
         upgrade(directory=str(Path(__file__).resolve().parents[1] / "migrations"), sql=True)
     sql = capsys.readouterr().out
     assert "CREATE TABLE" in sql and "financial_ledger_entry" in sql
-    assert "adacc5a8769d" in sql
+    assert "adacc5a8769d" in sql and "c3b4e207a912" in sql

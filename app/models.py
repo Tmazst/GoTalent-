@@ -48,6 +48,28 @@ class ApplicantProfile(Record, db.Model):
     kyc_status = db.Column(db.String(24), default="not_submitted", nullable=False)
     photo_key = db.Column(db.String(255))
 
+class KYCSubmission(Record, db.Model):
+    """Versioned, private evidence snapshot; only review fields are updated."""
+    applicant_id = db.Column(db.ForeignKey("applicant_profile.id"), nullable=False, index=True)
+    legal_name = db.Column(db.String(150), nullable=False)
+    date_of_birth = db.Column(db.Date, nullable=False)
+    citizenship = db.Column(db.String(40), nullable=False)
+    region = db.Column(db.String(40), nullable=False)
+    id_key = db.Column(db.String(64), nullable=False)
+    photo_key = db.Column(db.String(64), nullable=False)
+    guardian_name = db.Column(db.String(150))
+    guardian_relationship = db.Column(db.String(60))
+    guardian_key = db.Column(db.String(64))
+    is_test = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    status = db.Column(db.String(24), default="pending", nullable=False, index=True)
+    reviewer_id = db.Column(db.ForeignKey("user.id"))
+    reviewed_at = db.Column(db.DateTime(timezone=True))
+    feedback = db.Column(db.String(1000))
+    __table_args__ = (
+        db.CheckConstraint("status IN ('pending','verified','changes_requested','rejected')", name="valid_status"),
+    )
+    applicant = db.relationship(ApplicantProfile)
+
 class KYCDocument(Record, db.Model):
     applicant_id = db.Column(db.ForeignKey("applicant_profile.id"), nullable=False, index=True)
     storage_key = db.Column(db.String(255), nullable=False)
