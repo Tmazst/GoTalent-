@@ -1,4 +1,6 @@
-# MojaPOS integration — Phase 4
+# MojaPOS integration — source contract (Phase 4)
+
+**Updated in Phase 4.1:** see [the integration and deployment guide](PHASE_4_1_REPORT.md). A gated sandbox HTTP transport, signed webhook and automatic contributor-led settlement are now implemented; the following is the historical Phase 4 contract review.
 
 Reviewed existing repository [Dealuxe Version 3 payment service](https://github.com/Tmazst/Dealuxe/blob/codex/version-3-upgrade/services/payment_service.py),
 [reconciliation](https://github.com/Tmazst/Dealuxe/blob/codex/version-3-upgrade/services/payment_reconciliation.py) and

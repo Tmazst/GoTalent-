@@ -1,4 +1,4 @@
-"""MojaPOS contract from Dealuxe v3; Phase 4 contains no outbound HTTP path."""
+"""MojaPOS contract from Dealuxe v3; Phase 4.1 adds an explicitly gated sandbox HTTP transport."""
 import hashlib
 import hmac
 import re
@@ -34,10 +34,10 @@ def reference(value, maximum=150):
 def initiation_payload(*, amount, phone_number, external_id):
     """Pure contract builder, not a network call. Never log the payload."""
     reference(external_id, 64)
-    if not isinstance(phone_number, str) or not re.fullmatch(r"\+268[0-9]{8}", phone_number):
+    if not isinstance(phone_number, str) or not re.fullmatch(r"\+?268(?:76|78)[0-9]{6}", phone_number):
         raise ValueError("Invalid mobile number")
     return {"provider": "MTN_MOMO", "amount": float(money(amount)), "currency": CURRENCY,
-            "phoneNumber": phone_number,
+            "phoneNumber": phone_number.lstrip("+"),
             "metadata": {"externalId": external_id, "payerMessage": "GoTalent project contribution",
                          "payeeNote": "GoTalent contribution"}}
 
@@ -77,7 +77,7 @@ def parse_callback(payload):
         raise ValueError("Invalid callback data")
     provider = data["providerResponse"]
     allowed = SUCCESS if event == "payment.success" else FAILURE
-    if data.get("status") not in allowed or ("status" in provider and provider["status"] not in allowed):
+    if not isinstance(data.get("status"), str) or data["status"] not in allowed or ("status" in provider and (not isinstance(provider["status"], str) or provider["status"] not in allowed)):
         raise ValueError("Status mismatch")
     amount = money(data.get("amount"))
     currency = data.get("currency")
@@ -91,7 +91,10 @@ def parse_callback(payload):
 
 def status_confirmation(record, expected_reference, expected_gateway):
     """Contract for authenticated status lookup; never treats PENDING as settlement."""
-    if not isinstance(record, dict) or record.get("status") != "COMPLETED":
+    if not isinstance(record, dict) or not isinstance(record.get("status"),str):
+        raise ValueError("Payment not confirmed")
+    status=record["status"]
+    if status != "COMPLETED" and status not in FAILURE:
         raise ValueError("Payment not confirmed")
     provider = record.get("providerResponse") or {}
     if not isinstance(provider, dict):
@@ -101,8 +104,13 @@ def status_confirmation(record, expected_reference, expected_gateway):
         raise ValueError("Reference mismatch")
     if record.get("currency") != CURRENCY or record.get("environment") not in ("SANDBOX", "LIVE"):
         raise ValueError("Invalid currency or environment")
-    return Confirmation(reference(expected_gateway), reference(expected_reference, 64), "verified",
-                        money(record.get("amount")), CURRENCY, record["environment"])
+    amount=money(record.get("amount"))
+    if ("amount" in provider and money(provider["amount"])!=amount) or ("currency" in provider and provider["currency"]!=CURRENCY):
+        raise ValueError("Provider amount or currency mismatch")
+    if "status" in provider and (not isinstance(provider["status"],str) or provider["status"] not in (SUCCESS if status=="COMPLETED" else FAILURE)):
+        raise ValueError("Provider status mismatch")
+    return Confirmation(reference(expected_gateway), reference(expected_reference, 64),
+                        "verified" if status=="COMPLETED" else "failed", amount, CURRENCY, record["environment"])
 
 
 class MockProvider:
@@ -122,3 +130,55 @@ class DisabledProvider:
         raise RuntimeError("Live payments are disabled.")
     def verify(self, **kwargs):
         raise RuntimeError("Live verification is disabled.")
+
+# Distinct provider namespaces ensure a synthetic payment cannot be reconciled
+# through the real sandbox callback (and vice versa).
+SANDBOX_PROVIDER = "mojapos_sandbox"
+ALLOWED_API_BASES = {"https://mojapos.com/api", "https://sandbox.mojapos.com/v1"}
+
+class GatewayUnavailable(RuntimeError):
+    """Unknown outcome: do not automatically retry an initiation."""
+
+
+class SandboxProvider:
+    """Authenticated MojaPOS HTTP transport. Only configured sandbox credentials."""
+    def __init__(self, config):
+        if (not config.get("MOJAPOS_SANDBOX_ENABLED") or config.get("MOJAPOS_MOCK_MODE")
+                or config.get("MOJAPOS_EXPECTED_ENVIRONMENT") != "SANDBOX"
+                or not config.get("MOJAPOS_VERIFY_WEBHOOK_SIGNATURE")
+                or not str(config.get("MOJAPOS_WEBHOOK_SECRET") or "").strip()
+                or not str(config.get("MOJAPOS_API_KEY") or "").strip()
+                or config.get("MOJAPOS_API_URL", "").rstrip("/") not in ALLOWED_API_BASES):
+            raise GatewayUnavailable("Sandbox configuration is incomplete")
+        self.base = config["MOJAPOS_API_URL"].rstrip("/")
+        self.key = config["MOJAPOS_API_KEY"]
+
+    def _request(self, method, path, payload=None):
+        import json
+        from urllib.request import Request, build_opener, HTTPRedirectHandler
+        from urllib.error import URLError
+        from http.client import HTTPException
+        class NoRedirect(HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+        req = Request(self.base + path, method=method,
+            data=json.dumps(payload).encode() if payload is not None else None,
+            headers={"Authorization": "Bearer " + self.key, "Content-Type":"application/json", "Accept":"application/json"})
+        try:
+            with build_opener(NoRedirect()).open(req, timeout=8) as response:
+                raw = response.read(65537)
+                if len(raw)>65536:
+                    raise GatewayUnavailable("Response too large")
+                result=json.loads(raw)
+                if not isinstance(result, dict):
+                    raise GatewayUnavailable("Invalid gateway response")
+                return result
+        except (URLError, OSError, ValueError, HTTPException):
+            raise GatewayUnavailable("Gateway response unavailable") from None
+
+    def initiate(self, *, amount, phone_number, external_id):
+        return self._request("POST", PAYMENT_INITIATE_ENDPOINT,
+                             initiation_payload(amount=amount, phone_number=phone_number, external_id=external_id))
+
+    def status(self, gateway_id):
+        return self._request("GET", PAYMENT_STATUS_ENDPOINT.format(transaction_id=reference(gateway_id)))

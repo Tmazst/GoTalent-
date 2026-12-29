@@ -28,9 +28,21 @@ def test_gate(app):
     app.config["PROJECT_TEST_SUBMISSIONS_ENABLED"]=True
     c=login(app)
     assert c.get("/applicant/projects").status_code==200
-    assert c.get("/applicant/projects/new").status_code==302
-    assert submit(c).status_code==302
+    assert c.get("/applicant/projects/new").status_code==200
+    assert submit(c).status_code==200
     assert Project.query.count()==0
+    assert submit(c,action="draft").status_code==302
+    p=Project.query.one()
+    assert p.status=="draft" and p.kyc_submission_id is None and not p.published
+    assert c.get(f"/applicant/projects/{p.id}/edit").status_code==200
+    assert c.post(f"/applicant/projects/{p.id}/edit",data=proposal(evidence=[]),content_type="multipart/form-data").status_code==200
+    assert p.status=="draft"
+    assert post(c).status_code==302
+    admin=login(app,"admin@example.test")
+    kyc=KYCSubmission.query.one()
+    assert admin.post(f"/admin/kyc/{kyc.id}",data={"decision":"verified","checked":"on"}).status_code==302
+    assert c.post(f"/applicant/projects/{p.id}/edit",data=proposal(evidence=[]),content_type="multipart/form-data").status_code==302
+    assert p.status=="submitted" and p.kyc_submission_id==kyc.id
 
 def test_full_review_publish_and_unpublish(app):
     c,admin=verified(app)

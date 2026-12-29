@@ -102,8 +102,8 @@ def mine():
 def edit(project_id=None):
     p=applicant(lock=request.method=="POST")
     kyc=verified_kyc(p,lock=request.method=="POST")
-    if not enabled() or not kyc:
-        flash("Complete and receive approval for test KYC before creating projects, and ensure the development feature is enabled.")
+    if not enabled():
+        flash("Project testing is disabled.")
         return redirect(url_for("project_workflow.mine"))
     item=owned(p,project_id,lock=request.method=="POST") if project_id else None
     if item and (not item.is_test or item.status not in EDITABLE): abort(409)
@@ -114,6 +114,8 @@ def edit(project_id=None):
             action=request.form.get("action")
             if action not in ("draft","submit"): abort(400)
             submit=action=="submit"
+            if submit and not kyc:
+                raise ValueError("Your KYC must be verified before submission. Save your proposal as a draft while waiting.")
             title,name,category,target,fields,url,budget=validate_form(submit)
             uploads=[f for f in request.files.getlist("evidence") if f.filename]
             existing=list(item.media) if item else []
@@ -123,7 +125,7 @@ def edit(project_id=None):
             if not item:
                 item=Project(applicant_id=p.id,slug=uuid4().hex,is_test=True)
                 db.session.add(item)
-            item.kyc_submission_id=kyc.id;item.title=title;item.public_name=name;item.region=kyc.region
+            item.kyc_submission_id=kyc.id if kyc else None;item.title=title;item.public_name=name;item.region=kyc.region if kyc else p.region
             item.category_id=category.id;item.funding_target=target;item.evidence_url=url or None
             item.cover_consent=request.form.get("cover_consent")=="on"
             for k,v in fields.items(): setattr(item,k,v)
@@ -145,14 +147,14 @@ def edit(project_id=None):
             current_app.logger.error("Project database operation failed")
             flash("Unable to confirm the save. Check My projects before retrying.")
             return redirect(url_for("project_workflow.mine"))
-    return render_template("project_form.html",p=p,item=item,error=error,categories=Category.query.filter_by(active=True).order_by(Category.sort_order).all())
+    return render_template("project_form.html",p=p,item=item,error=error,ready=bool(kyc),categories=Category.query.filter_by(active=True).order_by(Category.sort_order).all())
 
 @bp.get("/applicant/projects/<int:project_id>")
 @role_required("applicant")
 def detail(project_id):
     p=applicant()
     item=owned(p,project_id)
-    return render_template("my_project.html",item=item,editable=item.status in EDITABLE and enabled() and bool(verified_kyc(p)))
+    return render_template("my_project.html",item=item,editable=item.is_test and item.status in EDITABLE and enabled())
 
 @bp.post("/applicant/projects/<int:project_id>/evidence/<int:media_id>/remove")
 @role_required("applicant")

@@ -32,4 +32,4 @@ See [VPS setup guide](docs/VPS_DEVELOPMENT_SETUP.md) for a separate database, a 
 
 ## Status
 
-Phase 4 synthetic fundraising preview, not ready for public use. See [Phase 4 report](docs/PHASE_4_REPORT.md) and [MojaPOS contract](docs/MOJAPOS_INTEGRATION.md). No real applicants or financial data should be entered until later verification, security and compliance work is complete.
+Phase 4.1 sandbox fundraising preview, not ready for public use. See [Phase 4.1 report](docs/PHASE_4_1_REPORT.md) and [MojaPOS contract](docs/MOJAPOS_INTEGRATION.md). No real applicants or financial data should be entered until later verification, security and compliance work is complete.

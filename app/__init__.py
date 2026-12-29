@@ -19,6 +19,12 @@ def create_app(config=None):
         KYC_TEST_UPLOADS_ENABLED=os.getenv("KYC_TEST_UPLOADS_ENABLED", "false").lower()=="true",
         CONTRIBUTION_TEST_ENABLED=os.getenv("CONTRIBUTION_TEST_ENABLED", "false").lower()=="true",
         MOJAPOS_MOCK_MODE=os.getenv("MOJAPOS_MOCK_MODE", "true").lower()=="true",
+        MOJAPOS_SANDBOX_ENABLED=os.getenv("MOJAPOS_SANDBOX_ENABLED", "false").lower()=="true",
+        MOJAPOS_API_URL=os.getenv("MOJAPOS_API_URL", "https://mojapos.com/api"),
+        MOJAPOS_API_KEY=os.getenv("MOJAPOS_API_KEY", ""),
+        MOJAPOS_WEBHOOK_SECRET=os.getenv("MOJAPOS_WEBHOOK_SECRET", ""),
+        MOJAPOS_EXPECTED_ENVIRONMENT=os.getenv("MOJAPOS_EXPECTED_ENVIRONMENT", "SANDBOX"),
+        MOJAPOS_VERIFY_WEBHOOK_SIGNATURE=os.getenv("MOJAPOS_VERIFY_WEBHOOK_SIGNATURE", "true").lower()=="true",
         PROJECT_TEST_SUBMISSIONS_ENABLED=os.getenv("PROJECT_TEST_SUBMISSIONS_ENABLED", "false").lower()=="true",
     )
     if config:

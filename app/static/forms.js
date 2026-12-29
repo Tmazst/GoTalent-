@@ -45,3 +45,21 @@ document.addEventListener("DOMContentLoaded", () => {
     rows.addEventListener("click",e=>{if(e.target.matches("[data-remove-budget]")){if(rows.children.length>1)e.target.closest(".budget-row").remove();else e.target.closest(".budget-row").querySelectorAll("input").forEach(i=>i.value="");update();}});
     project.addEventListener("input",update);update();}
 });
+
+document.addEventListener("DOMContentLoaded", () => {
+  const form=document.querySelector("[data-payment-status]");
+  if (!form) return;
+  const message=form.querySelector("[data-payment-message]");
+  let attempts=0;
+  async function check() {
+    try {
+      const result=await fetch(form.action,{method:"POST",body:new FormData(form),headers:{"Accept":"application/json"},credentials:"same-origin",cache:"no-store"});
+      if (!result.ok) throw new Error("Status unavailable");
+      const data=await result.json();
+      if (data.status!=="pending") {location.reload();return;}
+      if (++attempts<8) setTimeout(check,15000);
+      else message.textContent="Still pending. Use Check payment status or return to this receipt later.";
+    } catch {message.textContent="Automatic check paused. Use Check payment status to try again.";}
+  }
+  setTimeout(check,10000);
+});

@@ -4,7 +4,7 @@ from flask import abort
 from flask_login import current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import AuditLog, Contribution, PlatformSetting
+from .models import AuditLog, Contribution, PlatformSetting, FinancialLedgerEntry
 
 def role_required(*roles):
     def decorator(fn):
@@ -29,3 +29,12 @@ def verified_total(project_id=None):
 def setting(key, default=None):
     row = db.session.execute(db.select(PlatformSetting).filter_by(key=key)).scalar_one_or_none()
     return row.value if row else default
+
+
+def test_totals(project_ids):
+    if not project_ids:
+        return {}
+    rows = db.session.query(FinancialLedgerEntry.project_id, func.sum(FinancialLedgerEntry.amount)).filter(
+        FinancialLedgerEntry.project_id.in_(project_ids), FinancialLedgerEntry.is_mock.is_(True),
+        FinancialLedgerEntry.entry_type=="contribution").group_by(FinancialLedgerEntry.project_id).all()
+    return dict(rows)

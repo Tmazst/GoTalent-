@@ -1,9 +1,10 @@
 {% extends 'base.html' %}{% block content %}
 <section class="card"><h1>Support {{p.title}}</h1>
-<div class="notice">Test only. No real payment request will be sent to MTN or MojaPOS. Do not enter real payment details.</div>
-<p>Payment method: <strong>MTN Mobile Money via MojaPOS (simulation)</strong></p>
+<div class="notice">{% if mode=='sandbox' %}MojaPOS sandbox only. Use a provider-approved test number, not a real wallet. No real money is credited.{% else %}Simulation only. No payment request is sent to MTN or MojaPOS.{% endif %}</div>
+<p>Payment method: <strong>MTN Mobile Money via MojaPOS ({{'sandbox' if mode=='sandbox' else 'simulation'}})</strong></p>
 <form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="nonce" value="{{nonce}}">
 <label>Contribution amount (E)<input name="amount" type="number" min="0.01" max="100000" step="0.01" placeholder="50.00" required></label>
-<label><input type="checkbox" name="test_data" required> I understand that this is a fictional contribution.</label>
-<button class="button" type="submit">Create test contribution</button></form>
+{% if mode=='sandbox' %}<label>MTN sandbox test number<input name="phone" type="tel" autocomplete="off" maxlength="24" placeholder="+268 76…" required></label><p>Approve the payment in the provider's test flow, then return to your receipt. Never share a PIN or OTP here.</p>{% else %}<label>Simulated payment result<select name="mock_outcome"><option value="success">Successful payment</option><option value="failed">Failed payment</option></select></label>{% endif %}
+<label><input type="checkbox" name="test_data" required> I understand that this is a test contribution.</label>
+<button class="button" type="submit">{{'Initiate MoMo test payment' if mode=='sandbox' else 'Process test contribution'}}</button></form>
 <p><a href="{{url_for('public.detail',slug=p.slug)}}">Back to project</a></p></section>{% endblock %}
