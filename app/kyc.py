@@ -24,12 +24,12 @@ def age_on(birth, today=None):
 def eligible(birth, citizenship, today=None):
     return citizenship == "Eswatini" and birth <= (today or today_eswatini()) and 16 <= age_on(birth, today) <= 38
 
-def private_path(key):
+def private_path(key, directory=None):
     if not key or not re.fullmatch(r"[a-f0-9]{32}\.jpg", key):
         raise ValueError("Invalid evidence key.")
-    return Path(current_app.config["KYC_STORAGE_DIRECTORY"]) / key
+    return Path(directory or current_app.config["KYC_STORAGE_DIRECTORY"]) / key
 
-def save_image(upload):
+def save_image(upload, directory=None):
     if not upload or not upload.filename:
         raise ValueError("All required images must be provided.")
     # Bound input and decoded size. Only static JPEG/PNG; no executable
@@ -39,7 +39,7 @@ def save_image(upload):
         raise ValueError("Each image must be no larger than 2 MB.")
     from io import BytesIO
     key = uuid4().hex + ".jpg"
-    path = private_path(key)
+    path = private_path(key, directory)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -66,6 +66,6 @@ def save_image(upload):
         raise ValueError("The uploaded image could not be processed.") from None
     return key
 
-def delete_images(keys):
+def delete_images(keys, directory=None):
     for key in keys:
-        private_path(key).unlink(missing_ok=True)
+        private_path(key, directory).unlink(missing_ok=True)

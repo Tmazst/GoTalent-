@@ -2,13 +2,13 @@ from flask import Blueprint, render_template, request, redirect, url_for, abort,
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 from ..extensions import db
-from ..models import User, Role, Category, ApplicantProfile, Project, Contribution, Disbursement, AuditLog, PlatformSetting
+from ..models import User, Role, Category, ApplicantProfile, KYCSubmission, Project, Contribution, Disbursement, AuditLog, PlatformSetting
 from ..services import role_required, audit, verified_total
 bp=Blueprint("admin",__name__,url_prefix="/admin")
 @bp.get("/")
 @role_required("admin","super_admin","reviewer","finance")
 def dashboard():
-    metrics={"Applicants":ApplicantProfile.query.count(),"Pending KYC":ApplicantProfile.query.filter_by(kyc_status="pending").count(),"Submitted projects":Project.query.filter_by(status="submitted").count(),"Approved projects":Project.query.filter_by(status="approved").count(),"Fundraising":Project.query.filter_by(status="fundraising").count(),"Verified contributions (E)":verified_total(),"Disbursements (E)":sum((d.amount for d in Disbursement.query.filter_by(status="completed",is_mock=False)),0)}
+    metrics={"Applicants":ApplicantProfile.query.count(),"KYC not submitted":ApplicantProfile.query.filter_by(kyc_status="not_submitted").count(),"Pending KYC":KYCSubmission.query.filter_by(status="pending").count(),"Submitted projects":Project.query.filter_by(status="submitted").count(),"Approved projects":Project.query.filter_by(status="approved").count(),"Fundraising":Project.query.filter_by(status="fundraising").count(),"Verified contributions (E)":verified_total(),"Disbursements (E)":sum((d.amount for d in Disbursement.query.filter_by(status="completed",is_mock=False)),0)}
     return render_template("admin.html",metrics=metrics)
 @bp.route("/categories",methods=["GET","POST"])
 @role_required("admin","super_admin")

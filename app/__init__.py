@@ -17,6 +17,7 @@ def create_app(config=None):
         RATELIMIT_STORAGE_URI=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
         MAX_CONTENT_LENGTH=8*1024*1024,
         KYC_TEST_UPLOADS_ENABLED=os.getenv("KYC_TEST_UPLOADS_ENABLED", "false").lower()=="true",
+        PROJECT_TEST_SUBMISSIONS_ENABLED=os.getenv("PROJECT_TEST_SUBMISSIONS_ENABLED", "false").lower()=="true",
     )
     if config:
         app.config.update(config)
@@ -38,6 +39,10 @@ def create_app(config=None):
     private_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
     private_dir.chmod(0o700)
     app.config["KYC_STORAGE_DIRECTORY"] = str(private_dir)
+    project_dir = Path(app.config.get("PROJECT_STORAGE_DIRECTORY", Path(app.instance_path, "private_uploads", "projects")))
+    project_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+    project_dir.chmod(0o700)
+    app.config["PROJECT_STORAGE_DIRECTORY"] = str(project_dir)
     db.init_app(app)
     migrate.init_app(app, db)
     login.init_app(app)
@@ -49,8 +54,8 @@ def create_app(config=None):
     def load_user(user_id):
         user = db.session.get(User, int(user_id)) if user_id.isdigit() else None
         return user if user and user.active else None
-    from .blueprints import public, auth, applicant, admin, kyc
-    for bp in (public.bp, auth.bp, applicant.bp, admin.bp, kyc.bp):
+    from .blueprints import public, auth, applicant, admin, kyc, projects
+    for bp in (public.bp, auth.bp, applicant.bp, admin.bp, kyc.bp, projects.bp):
         app.register_blueprint(bp)
     from .cli import register_commands
     register_commands(app)

@@ -98,6 +98,20 @@ class Project(Record, db.Model):
     __table_args__ = (db.CheckConstraint("funding_target > 0", name="positive_target"),)
     category = db.relationship(Category)
     applicant = db.relationship(ApplicantProfile)
+    is_test = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    kyc_submission_id = db.Column(db.ForeignKey("kyc_submission.id"))
+    public_name = db.Column(db.String(100))
+    region = db.Column(db.String(40))
+    introduction = db.Column(db.Text)
+    current_progress = db.Column(db.Text)
+    challenges = db.Column(db.Text)
+    expected_outcome = db.Column(db.Text)
+    evidence_url = db.Column(db.String(500))
+    cover_consent = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    media = db.relationship("ProjectMedia", order_by="ProjectMedia.id")
+    budgets = db.relationship("ProjectBudget", order_by="ProjectBudget.id")
+    reviews = db.relationship("ProjectReview", order_by="ProjectReview.id")
+
 
 class ProjectMedia(Record, db.Model):
     project_id = db.Column(db.ForeignKey("project.id"), nullable=False, index=True)

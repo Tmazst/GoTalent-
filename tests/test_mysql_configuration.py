@@ -29,4 +29,4 @@ def test_mysql_migration_offline(capsys):
         upgrade(directory=str(Path(__file__).resolve().parents[1] / "migrations"), sql=True)
     sql = capsys.readouterr().out
     assert "CREATE TABLE" in sql and "financial_ledger_entry" in sql
-    assert "adacc5a8769d" in sql and "c3b4e207a912" in sql
+    assert "adacc5a8769d" in sql and "c3b4e207a912" in sql and "91d2e7ac9f30" in sql

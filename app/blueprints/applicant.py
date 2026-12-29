@@ -7,7 +7,8 @@ bp=Blueprint("applicant",__name__,url_prefix="/applicant")
 @bp.get("/")
 @role_required("applicant")
 def dashboard():
-    return render_template("applicant.html")
+    p=ApplicantProfile.query.filter_by(user_id=current_user.id).first_or_404()
+    return render_template("applicant.html",p=p)
 @bp.route("/profile",methods=["GET","POST"])
 @role_required("applicant")
 def profile():

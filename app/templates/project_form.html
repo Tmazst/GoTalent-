@@ -1,0 +1,30 @@
+{% extends 'base.html' %}{% block title %}Project application · GoTalent{% endblock %}{% block content %}
+<section class="kyc-shell"><a href="{{url_for('project_workflow.mine')}}">← My projects</a><h1>{{'Edit proposal' if item else 'Start your project'}}</h1><p>Describe what you want to achieve, the resources you need, and the difference public support would make.</p><div class="notice">Development preview: fictional proposals and sample media only. No real fundraising.</div>
+<form method="post" enctype="multipart/form-data" class="card fields kyc-form" data-upload-form data-project-form>
+<input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+{% if error %}<div class="form-error" role="alert" tabindex="-1"><strong>Not saved.</strong> {{error}} Re-select any new images.</div>{% endif %}
+<div class="step-strip"><span>1 · Idea</span><span>2 · Budget</span><span>3 · Evidence</span><span>4 · Submit</span></div>
+<h2>Project basics</h2>
+<label>Project title<input name="title" maxlength="140" required value="{{request.form.get('title',item.title if item else '')}}"></label>
+<label>Public display name<input name="public_name" maxlength="100" required value="{{request.form.get('public_name',item.public_name if item else p.display_name)}}"><small>Use a fictional name that can appear on the public-facing preview.</small></label>
+<label>Category<select name="category_id" required><option value="">Select category</option>{% for c in categories %}<option value="{{c.id}}" {% if request.form.get('category_id',item.category_id|string if item else '')==c.id|string %}selected{% endif %}>{{c.name}}</option>{% endfor %}</select></label>
+{% for field,label,placeholder in [('introduction','Tell us about yourself','Your relevant experience or talent'),('description','Describe your project','What do you plan to do?'),('current_progress','What have you done so far?','Skills, prototypes, existing work'),('challenges','What is stopping you?','Equipment, transport, training or other resources'),('expected_outcome','What will funding achieve?','Expected results and how you will use the support')] %}
+<label>{{label}}<textarea name="{{field}}" maxlength="3000" rows="4" placeholder="{{placeholder}}">{{request.form.get(field,item[field] or '' if item else '')}}</textarea></label>
+{% endfor %}
+<h2>Funding and budget</h2>
+<label>Funding target (E)<input name="funding_target" type="number" step="0.01" min="0.01" max="1000000" required value="{{request.form.get('funding_target',item.funding_target if item else '')}}"></label>
+<p class="muted">Add up to eight items. The total must equal your funding target before submission.</p>
+<div data-budget-rows>
+{% set descriptions=request.form.getlist('budget_description') %}{% set amounts=request.form.getlist('budget_amount') %}
+{% if descriptions %}{% for d in descriptions %}<div class="budget-row"><input aria-label="Budget description" name="budget_description" maxlength="255" placeholder="Item" value="{{d}}"><input aria-label="Amount in emalangeni" name="budget_amount" type="number" step="0.01" min="0.01" placeholder="E0.00" value="{{amounts[loop.index0] if loop.index0<amounts|length else ''}}"><button type="button" class="quiet" data-remove-budget aria-label="Remove item">×</button></div>{% endfor %}
+{% else %}{% for b in (item.budgets if item and item.budgets else [none]) %}<div class="budget-row"><input aria-label="Budget description" name="budget_description" maxlength="255" placeholder="Item" value="{{b.description if b else ''}}"><input aria-label="Amount in emalangeni" name="budget_amount" type="number" step="0.01" min="0.01" placeholder="E0.00" value="{{b.amount if b else ''}}"><button type="button" class="quiet" data-remove-budget aria-label="Remove item">×</button></div>{% endfor %}{% endif %}
+</div>
+<button type="button" class="quiet" data-add-budget>+ Add budget item</button><div class="budget-summary" data-budget-total role="status">Budget total calculated as you enter amounts.</div>
+<h2>Supporting evidence</h2><p class="muted">Upload up to three JPEG or PNG sample images. Add a private HTTPS link to an example video or other supporting evidence if needed; GoTalent does not fetch or store the linked video.</p>
+{% if item and item.media %}<p>{{item.media|length}} image(s) already saved. Manage them on your project page.</p>{% endif %}
+<label>Project evidence images<input type="file" name="evidence" accept="image/jpeg,image/png" multiple></label>
+<label>Video or other evidence link (optional)<input name="evidence_url" type="url" maxlength="500" placeholder="https://…" value="{{request.form.get('evidence_url',item.evidence_url or '' if item else '')}}"></label>
+<label class="check"><input type="checkbox" name="cover_consent" {% if request.form.get('cover_consent') or (request.method=='GET' and item and item.cover_consent) %}checked{% endif %}>I allow the first sample project image to be displayed publicly only if an administrator approves it.</label>
+<label class="check"><input type="checkbox" name="test_data" required>I confirm all information and images are fictional test data.</label>
+<div class="upload-status" role="status" aria-live="polite"></div><div class="actions"><button class="quiet" name="action" value="draft" data-submit>Save draft</button><button class="button" name="action" value="submit" data-submit>Submit for review</button></div>
+</form></section>{% endblock %}

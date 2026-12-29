@@ -13,7 +13,7 @@ from app.kyc import eligible, age_on, today_eswatini
 def app(tmp_path):
     a=create_app({"TESTING":True,"SECRET_KEY":"test-only","SQLALCHEMY_DATABASE_URI":"sqlite:///:memory:",
         "WTF_CSRF_ENABLED":False,"RATELIMIT_ENABLED":False,"KYC_TEST_UPLOADS_ENABLED":True,
-        "KYC_STORAGE_DIRECTORY":str(tmp_path/"private")})
+        "KYC_STORAGE_DIRECTORY":str(tmp_path/"private"),"PROJECT_STORAGE_DIRECTORY":str(tmp_path/"projects")})
     # The fixture retains one app context for in-memory database assertions.
     # Clear Flask-Login’s per-context cache after each synthetic request to
     # reproduce independent production request contexts.
@@ -128,3 +128,14 @@ def test_no_self_review(app):
     u=User.query.filter_by(email="a@example.test").one()
     u.roles.append(Role.query.filter_by(name="admin").one());db.session.commit()
     assert c.post(f"/admin/kyc/{s.id}",data={"decision":"verified","checked":"on"}).status_code==403
+
+def test_visible_not_submitted_and_receipt(app):
+    c=login(app)
+    assert b"No KYC application has been received yet" in c.get("/applicant/kyc").data
+    r=post(c,profile_photo=(BytesIO(b"invalid"),"bad.jpg"))
+    assert b"Not submitted." in r.data and b"Profile photo:" in r.data
+    admin=login(app,"admin@example.test")
+    assert b"Not submitted" in admin.get("/admin/kyc").data
+    assert post(c).status_code==302
+    assert b"Received successfully" in c.get("/applicant/kyc").data
+    assert KYCSubmission.query.filter_by(status="pending").count()==1

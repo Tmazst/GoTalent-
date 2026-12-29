@@ -4,11 +4,11 @@
 <section>
   <a href="{{url_for('admin.dashboard')}}">← Administration</a>
   <h1>Identity review queue</h1>
-  <p>Review synthetic test applications. Evidence is not publicly visible.</p>
+  <p>Registered accounts and submitted identity applications are separate. A pending review appears only after a successful submission.</p><div class="grid kyc-metrics">{% for key,label in [('not_submitted','Not submitted'),('pending','Awaiting review'),('verified','Verified (test)'),('changes_requested','Corrections'),('rejected','Rejected')] %}<div class="card"><small>{{label}}</small><h2>{{counts[key]}}</h2></div>{% endfor %}</div>
   <div class="actions kyc-filter">{% for v in ['pending','verified','changes_requested','rejected','all'] %}<a class="{{'button' if v==status else 'quiet'}}" href="{{url_for('kyc.queue',status=v)}}">{{v|replace('_',' ')|capitalize}}</a>{% endfor %}</div>
   <div class="grid three">{% for s in page.items %}
   <article class="card"><p class="eyebrow">{{s.status|replace('_',' ')}}</p><h3>{{s.legal_name}}</h3><p>{{s.region}} · #{{s.id}}</p><small>{{s.created_at.date()}}</small><a href="{{url_for('kyc.review',submission_id=s.id)}}">Review evidence →</a></article>
-  {% else %}<div class="card empty">No applications in this queue.</div>{% endfor %}</div>
+  {% else %}<div class="card empty">No applications in this queue. Check the counts above or choose All to view submitted applications.</div>{% endfor %}</div>
   <div class="actions">{% if page.has_prev %}<a href="{{url_for('kyc.queue',status=status,page=page.prev_num)}}">← Previous</a>{% endif %}<span>Page {{page.page}} of {{page.pages or 1}}</span>{% if page.has_next %}<a href="{{url_for('kyc.queue',status=status,page=page.next_num)}}">Next →</a>{% endif %}</div>
 </section>
 {% endblock %}

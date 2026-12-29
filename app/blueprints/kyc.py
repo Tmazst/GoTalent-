@@ -37,6 +37,7 @@ def submission():
     previous = latest(p, lock=request.method == "POST")
     enabled = current_app.config["KYC_TEST_UPLOADS_ENABLED"]
     editable = not previous or previous.status == "changes_requested"
+    error = None
     if request.method == "POST":
         if not enabled: abort(503)
         if not editable: abort(409)
@@ -58,9 +59,11 @@ def submission():
             minor = age_on(birth) < 18
             if minor and (not 2 <= len(guardian_name) <= 150 or relationship not in RELATIONSHIPS):
                 raise ValueError("Applicants aged 16–17 need parent or legal guardian details and signed consent evidence.")
-            keys.append(save_image(request.files.get("national_id")))
-            keys.append(save_image(request.files.get("profile_photo")))
-            if minor: keys.append(save_image(request.files.get("guardian_consent")))
+            for field, label in [("national_id", "National ID"), ("profile_photo", "Profile photo")] + ([("guardian_consent", "Guardian consent")] if minor else []):
+                try:
+                    keys.append(save_image(request.files.get(field)))
+                except ValueError as exc:
+                    raise ValueError(f"{label}: {exc}") from None
             s = KYCSubmission(applicant_id=p.id, legal_name=name, date_of_birth=birth,
                 citizenship=citizenship, region=region, id_key=keys[0], photo_key=keys[1],
                 guardian_name=guardian_name if minor else None,
@@ -73,7 +76,7 @@ def submission():
             flash("Your test KYC application was submitted for review.")
             return redirect(url_for("kyc.submission"))
         except ValueError as exc:
-            db.session.rollback(); delete_images(keys); flash(str(exc))
+            db.session.rollback(); delete_images(keys); error = str(exc)
         except SQLAlchemyError:
             db.session.rollback()
             # A failed COMMIT can be ambiguous. Leave private files in place for
@@ -82,7 +85,7 @@ def submission():
             current_app.logger.error("KYC database operation failed")
             return redirect(url_for("kyc.submission"))
     return render_template("kyc.html", p=p, s=previous, enabled=enabled,
-        editable=editable, regions=REGIONS, relationships=RELATIONSHIPS)
+        editable=editable, regions=REGIONS, relationships=RELATIONSHIPS, error=error)
 
 @bp.get("/kyc/evidence/<int:submission_id>/<kind>")
 @login_required
@@ -106,7 +109,9 @@ def queue():
     query=KYCSubmission.query
     if status != "all": query=query.filter_by(status=status)
     page=query.order_by(KYCSubmission.id.desc()).paginate(per_page=25,max_per_page=25,error_out=False)
-    return render_template("kyc_queue.html", page=page, status=status)
+    counts = {v: KYCSubmission.query.filter_by(status=v).count() for v in ("pending","verified","changes_requested","rejected")}
+    counts["not_submitted"] = ApplicantProfile.query.filter_by(kyc_status="not_submitted").count()
+    return render_template("kyc_queue.html", page=page, status=status, counts=counts)
 
 @bp.route("/admin/kyc/<int:submission_id>", methods=["GET","POST"])
 @role_required("admin","super_admin")
