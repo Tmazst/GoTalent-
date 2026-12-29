@@ -221,7 +221,10 @@ def simulate(ref):
 @limiter.limit("120/minute")
 def webhook():
     # Signature is mandatory; the webhook is the only CSRF exemption.
-    if enabled()!="sandbox":
+    from .live_test import configured, settle_live
+    live=bool(configured())
+    sandbox=enabled()=="sandbox"
+    if not live and not sandbox:
         abort(503)
     request.max_content_length=32768
     raw=request.get_data(cache=True)
@@ -229,12 +232,15 @@ def webhook():
         abort(403)
     try:
         confirmation=parse_callback(request.get_json(silent=True))
-        if confirmation.environment!="SANDBOX" or confirmation.gateway_id.startswith(("init_","mock_")):
+        if confirmation.environment!=("LIVE" if live else "SANDBOX") or confirmation.gateway_id.startswith(("init_","mock_")):
             raise ValueError()
     except (ValueError,TypeError):
         abort(400)
-    c,tx,p=lock_payment(confirmation.external_id,SANDBOX_PROVIDER)
-    settle(c,tx,p,confirmation,SANDBOX_PROVIDER)
+    if live:
+        settle_live(confirmation)
+    else:
+        c,tx,p=lock_payment(confirmation.external_id,SANDBOX_PROVIDER)
+        settle(c,tx,p,confirmation,SANDBOX_PROVIDER)
     try:
         db.session.commit()
     except IntegrityError:

@@ -1,4 +1,4 @@
-"""MojaPOS contract from Dealuxe v3; Phase 4.1 adds an explicitly gated sandbox HTTP transport."""
+"""MojaPOS contract from Dealuxe v3; Phase 4.2 adds a separate, restricted live acceptance test."""
 import hashlib
 import hmac
 import re
@@ -182,3 +182,28 @@ class SandboxProvider:
 
     def status(self, gateway_id):
         return self._request("GET", PAYMENT_STATUS_ENDPOINT.format(transaction_id=reference(gateway_id)))
+
+LIVE_TEST_PROVIDER = "mojapos_live_test"
+LIVE_TEST_AMOUNT = Decimal("1.00")
+
+
+class LiveTestProvider(SandboxProvider):
+    """Same authenticated transport, explicit live-only gates and fixed test amount."""
+    def __init__(self, config):
+        if (not config.get("MOJAPOS_LIVE_TEST_RECONCILIATION_ENABLED")
+                or config.get("MOJAPOS_SANDBOX_ENABLED") or config.get("MOJAPOS_MOCK_MODE")
+                or config.get("MOJAPOS_EXPECTED_ENVIRONMENT") != "LIVE"
+                or not config.get("MOJAPOS_VERIFY_WEBHOOK_SIGNATURE")
+                or not str(config.get("MOJAPOS_API_KEY") or "").strip()
+                or not str(config.get("MOJAPOS_WEBHOOK_SECRET") or "").strip()
+                or config.get("MOJAPOS_API_URL", "").rstrip("/") != "https://mojapos.com/api"):
+            raise GatewayUnavailable("Live test reconciliation is not configured")
+        self.base = "https://mojapos.com/api"
+        self.key = config["MOJAPOS_API_KEY"]
+        self.can_initiate = bool(config.get("MOJAPOS_LIVE_TEST_ENABLED"))
+        self.phone = str(config.get("MOJAPOS_LIVE_TEST_PHONE") or "").strip().replace(" ", "")
+
+    def initiate(self, *, amount, phone_number, external_id):
+        if not self.can_initiate or money(amount) != LIVE_TEST_AMOUNT or phone_number != self.phone:
+            raise GatewayUnavailable("Live test initiation not authorized")
+        return super().initiate(amount=amount, phone_number=phone_number, external_id=external_id)

@@ -20,6 +20,10 @@ def create_app(config=None):
         CONTRIBUTION_TEST_ENABLED=os.getenv("CONTRIBUTION_TEST_ENABLED", "false").lower()=="true",
         MOJAPOS_MOCK_MODE=os.getenv("MOJAPOS_MOCK_MODE", "true").lower()=="true",
         MOJAPOS_SANDBOX_ENABLED=os.getenv("MOJAPOS_SANDBOX_ENABLED", "false").lower()=="true",
+        MOJAPOS_LIVE_TEST_ENABLED=os.getenv("MOJAPOS_LIVE_TEST_ENABLED", "false").lower()=="true",
+        MOJAPOS_LIVE_TEST_RECONCILIATION_ENABLED=os.getenv("MOJAPOS_LIVE_TEST_RECONCILIATION_ENABLED", "false").lower()=="true",
+        MOJAPOS_LIVE_TEST_PROJECT_SLUG=os.getenv("MOJAPOS_LIVE_TEST_PROJECT_SLUG", ""),
+        MOJAPOS_LIVE_TEST_PHONE=os.getenv("MOJAPOS_LIVE_TEST_PHONE", ""),
         MOJAPOS_API_URL=os.getenv("MOJAPOS_API_URL", "https://mojapos.com/api"),
         MOJAPOS_API_KEY=os.getenv("MOJAPOS_API_KEY", ""),
         MOJAPOS_WEBHOOK_SECRET=os.getenv("MOJAPOS_WEBHOOK_SECRET", ""),
@@ -41,7 +45,7 @@ def create_app(config=None):
         }
         options.update(app.config.get("SQLALCHEMY_ENGINE_OPTIONS", {}))
         app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
-    # Live payment execution remains hard-disabled during the synthetic preview.
+    # Public live payments remain disabled; the isolated super-admin pilot has separate gates.
     app.config.update(PAYMENTS_ENABLED=False, FUNDRAISING_ENABLED=False, DISBURSEMENTS_ENABLED=False)
     private_dir = Path(app.config.get("KYC_STORAGE_DIRECTORY", Path(app.instance_path, "private_uploads", "kyc")))
     private_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -62,8 +66,8 @@ def create_app(config=None):
     def load_user(user_id):
         user = db.session.get(User, int(user_id)) if user_id.isdigit() else None
         return user if user and user.active else None
-    from .blueprints import public, auth, applicant, admin, kyc, projects, contributions
-    for bp in (public.bp, auth.bp, applicant.bp, admin.bp, kyc.bp, projects.bp, contributions.bp):
+    from .blueprints import public, auth, applicant, admin, kyc, projects, contributions, live_test
+    for bp in (public.bp, auth.bp, applicant.bp, admin.bp, kyc.bp, projects.bp, contributions.bp, live_test.bp):
         app.register_blueprint(bp)
     from .cli import register_commands
     register_commands(app)

@@ -4,7 +4,7 @@ from flask import abort
 from flask_login import current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import AuditLog, Contribution, PlatformSetting, FinancialLedgerEntry
+from .models import AuditLog, Contribution, PlatformSetting, FinancialLedgerEntry, PaymentTransaction
 
 def role_required(*roles):
     def decorator(fn):
@@ -22,6 +22,9 @@ def audit(action, entity, entity_id=None, actor_id=None):
 
 def verified_total(project_id=None):
     query = db.session.query(func.coalesce(func.sum(Contribution.amount), 0)).filter_by(status="verified", is_mock=False)
+    # A real-money acceptance test is not a donation to a fictional beneficiary.
+    query = query.filter(~db.exists().where(PaymentTransaction.contribution_id==Contribution.id,
+                                           PaymentTransaction.provider=="mojapos_live_test"))
     if project_id is not None:
         query = query.filter_by(project_id=project_id)
     return Decimal(query.scalar())
