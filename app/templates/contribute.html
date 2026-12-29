@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block content %}
+<section class="card"><h1>Support {{p.title}}</h1>
+<div class="notice">Test only. No real payment request will be sent to MTN or MojaPOS. Do not enter real payment details.</div>
+<p>Payment method: <strong>MTN Mobile Money via MojaPOS (simulation)</strong></p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="nonce" value="{{nonce}}">
+<label>Contribution amount (E)<input name="amount" type="number" min="0.01" max="100000" step="0.01" placeholder="50.00" required></label>
+<label><input type="checkbox" name="test_data" required> I understand that this is a fictional contribution.</label>
+<button class="button" type="submit">Create test contribution</button></form>
+<p><a href="{{url_for('public.detail',slug=p.slug)}}">Back to project</a></p></section>{% endblock %}

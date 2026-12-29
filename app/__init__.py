@@ -17,6 +17,8 @@ def create_app(config=None):
         RATELIMIT_STORAGE_URI=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
         MAX_CONTENT_LENGTH=8*1024*1024,
         KYC_TEST_UPLOADS_ENABLED=os.getenv("KYC_TEST_UPLOADS_ENABLED", "false").lower()=="true",
+        CONTRIBUTION_TEST_ENABLED=os.getenv("CONTRIBUTION_TEST_ENABLED", "false").lower()=="true",
+        MOJAPOS_MOCK_MODE=os.getenv("MOJAPOS_MOCK_MODE", "true").lower()=="true",
         PROJECT_TEST_SUBMISSIONS_ENABLED=os.getenv("PROJECT_TEST_SUBMISSIONS_ENABLED", "false").lower()=="true",
     )
     if config:
@@ -33,7 +35,7 @@ def create_app(config=None):
         }
         options.update(app.config.get("SQLALCHEMY_ENGINE_OPTIONS", {}))
         app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
-    # Phase 1 has no payment execution route, even if environment flags are changed.
+    # Live payment execution remains hard-disabled during the synthetic preview.
     app.config.update(PAYMENTS_ENABLED=False, FUNDRAISING_ENABLED=False, DISBURSEMENTS_ENABLED=False)
     private_dir = Path(app.config.get("KYC_STORAGE_DIRECTORY", Path(app.instance_path, "private_uploads", "kyc")))
     private_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -54,8 +56,8 @@ def create_app(config=None):
     def load_user(user_id):
         user = db.session.get(User, int(user_id)) if user_id.isdigit() else None
         return user if user and user.active else None
-    from .blueprints import public, auth, applicant, admin, kyc, projects
-    for bp in (public.bp, auth.bp, applicant.bp, admin.bp, kyc.bp, projects.bp):
+    from .blueprints import public, auth, applicant, admin, kyc, projects, contributions
+    for bp in (public.bp, auth.bp, applicant.bp, admin.bp, kyc.bp, projects.bp, contributions.bp):
         app.register_blueprint(bp)
     from .cli import register_commands
     register_commands(app)
