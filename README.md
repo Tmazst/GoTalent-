@@ -4,7 +4,7 @@ Development foundation for a donation-based youth empowerment platform. Real pay
 
 ## Local setup (Windows PowerShell)
 
-Install Python 3.11+ and PostgreSQL, then create the local database and database user (choose your own password). Clone the development branch:
+Install Python 3.11+ and MySQL, then create the local database and database user (choose your own password). Clone the development branch:
 
 ```powershell
 git clone -b development/phase-1 https://github.com/Tmazst/GoTalent-.git
@@ -15,7 +15,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Edit .env: set SECRET_KEY to the generated value and DATABASE_URL to your actual PostgreSQL connection. For a disposable local preview only, DATABASE_URL=sqlite:///gotalent.db also works. Never use example credentials in production.
+Edit .env: set SECRET_KEY to the generated value and DATABASE_URL to your actual MySQL connection. For a disposable local preview only, DATABASE_URL=sqlite:///gotalent.db also works. Never use example credentials in production.
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app wsgi db upgrade
@@ -25,6 +25,10 @@ Edit .env: set SECRET_KEY to the generated value and DATABASE_URL to your actual
 ```
 
 Open http://127.0.0.1:5055. Sign in with the administrator credentials you created. Test with `python -m pytest -q` in the virtual environment. On Ubuntu, use python3 and .venv/bin/python instead.
+
+## Shared VPS development setup
+
+See [VPS setup guide](docs/VPS_DEVELOPMENT_SETUP.md) for a separate database, a dedicated system account and a loopback-only single-worker Gunicorn preview. No new database server is required.
 
 ## Status
 

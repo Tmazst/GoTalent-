@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from flask import Flask, render_template
 from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
 from .extensions import db, migrate, login, csrf, limiter
 
 def create_app(config=None):
@@ -20,6 +21,16 @@ def create_app(config=None):
         app.config.update(config)
     if not app.config["SECRET_KEY"] or not app.config["SQLALCHEMY_DATABASE_URI"]:
         raise RuntimeError("Configure SECRET_KEY and DATABASE_URL before starting GoTalent.")
+    # Keep connection usage modest on a shared VPS; stale MySQL connections
+    # are checked before reuse. SQLite test configuration remains unchanged.
+    if make_url(app.config["SQLALCHEMY_DATABASE_URI"]).get_backend_name() in ("mysql", "mariadb"):
+        options = {
+            "pool_size": 2, "max_overflow": 1, "pool_timeout": 15,
+            "pool_recycle": 1800, "pool_pre_ping": True,
+            "connect_args": {"connect_timeout": 5},
+        }
+        options.update(app.config.get("SQLALCHEMY_ENGINE_OPTIONS", {}))
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
     # Phase 1 has no payment execution route, even if environment flags are changed.
     app.config.update(PAYMENTS_ENABLED=False, FUNDRAISING_ENABLED=False, DISBURSEMENTS_ENABLED=False)
     Path(app.instance_path, "private_uploads").mkdir(parents=True, exist_ok=True)
