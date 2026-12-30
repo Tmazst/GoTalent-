@@ -8,6 +8,18 @@ CATEGORIES = ("Entrepreneurship and Business","Music","Arts and Creative Industr
 SETTINGS = {"minimum_age":16,"maximum_age":38,"currency":"SZL","registration_enabled":True,"submissions_enabled":False,"fundraising_enabled":False,"disbursements_enabled":False,"maintenance_mode":False,"platform_fee":None,"payment_fee":None,"fundraising_duration":None,"partial_disbursement":None,"refund_policy":None,"minimum_contribution":None}
 
 def register_commands(app):
+    @app.cli.command("live-payment-readiness")
+    def live_payment_readiness():
+        """Read-only diagnostic; does not call the gateway or print credentials."""
+        from .blueprints.live_test import readiness
+        report=readiness()
+        for label,ok in report["checks"]:
+            click.echo(f"{'OK' if ok else 'BLOCKED'}: {label}")
+        click.echo(f"Project slug: {report['slug'] or '(not configured)'}")
+        click.echo(f"Payment slot: {report['slot_status']}")
+        click.echo("Ready for operator confirmation." if report["ready"] else "Not ready for new live initiation.")
+        click.echo("No payment request sent. No secrets printed.")
+
     @app.cli.command("seed")
     def seed():
         for role in ROLES:

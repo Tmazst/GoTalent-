@@ -93,3 +93,58 @@ def test_live_config_fail_closed(app):
         assert admin.post(URL+"/start",data={"confirm":"REAL E1"}).status_code==403
         app.config[key]=old
     assert Contribution.query.count()==0
+
+
+def test_project_checkout_button_and_real_payment_path(app,monkeypatch):
+    p,admin=published(app)
+    configure(app,p)
+    project=f"/projects/{p.slug}"
+    checkout=project+"/live-support"
+    public=app.test_client()
+    assert b"Contribute E1" not in public.get(project).data
+    assert b"Contribute E1" not in public.get("/projects").data
+    assert public.get(checkout).status_code==302
+    assert public.post(checkout,data={"confirm":"REAL E1"}).status_code==302
+    applicant=login(app)
+    assert b"Contribute E1" not in applicant.get(project).data
+    assert applicant.get(checkout).status_code==403
+    assert b"Contribute E1" in admin.get(project).data
+    assert b"Contribute E1" in admin.get("/projects").data
+    assert b"Contribute E1" in admin.get("/").data
+    assert admin.get(checkout).status_code==200
+    assert admin.get("/projects/unselected/live-support").status_code==404
+    assert admin.post("/projects/unselected/live-support",data={"confirm":"REAL E1"}).status_code==404
+    assert "no-store" in admin.get(project).headers["Cache-Control"]
+    calls=[]
+    def request(self,method,path,payload=None):
+        calls.append((method,path,payload))
+        if method=="POST":return {"transactionId":"gateway_live_123","providerReference":"receipt_123"}
+        c=Contribution.query.one()
+        return {"transactionId":"gateway_live_123","reference":c.public_reference,"status":"COMPLETED","currency":"SZL","environment":"LIVE","amount":"1.00"}
+    monkeypatch.setattr(LiveTestProvider,"_request",request)
+    r=admin.post(checkout,data={"confirm":"REAL E1"})
+    assert r.status_code==302 and r.location.endswith(checkout)
+    assert b"View live payment status" in admin.get(project).data
+    assert admin.post(checkout,data={"confirm":"REAL E1"}).status_code==302
+    assert len(calls)==1
+    assert admin.post(checkout+"/check",headers={"Accept":"application/json"}).json["status"]=="verified"
+    assert b"Real test confirmed" in admin.get(project).data
+    assert b"Real test confirmed" not in public.get(project).data
+    assert FinancialLedgerEntry.query.count()==1 and verified_total(p.id)==0
+
+
+def test_project_checkout_diagnostics(app):
+    p,admin=published(app)
+    configure(app,p)
+    app.config["MOJAPOS_LIVE_TEST_ENABLED"]=False
+    app.config["MOJAPOS_API_KEY"]=""
+    assert b"Live checkout setup" in admin.get(f"/projects/{p.slug}").data
+    response=admin.get(f"/projects/{p.slug}/live-support")
+    assert b"Live checkout readiness" in response.data and b"API key configured" in response.data
+    assert b"Request E1 real payment" not in response.data
+    result=app.test_cli_runner().invoke(args=["live-payment-readiness"])
+    assert result.exit_code==0
+    assert "BLOCKED: API key configured" in result.output
+    assert "BLOCKED: Live test initiation enabled" in result.output
+    assert "test-secret" not in result.output and "+26876000000" not in result.output
+    assert "No payment request sent." in result.output and Contribution.query.count()==0

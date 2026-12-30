@@ -1,6 +1,7 @@
 """One real-cash acceptance test; intentionally separate from public fundraising."""
 from uuid import uuid4
 from flask import Blueprint, current_app, abort, flash, redirect, render_template, request, url_for, jsonify
+from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 from ..extensions import db, limiter
 from ..models import Contribution, PaymentTransaction, Project, FinancialLedgerEntry, PlatformSetting, AuditLog
@@ -21,6 +22,62 @@ def configured():
 
 def slot():
     return PlatformSetting.query.filter_by(key=SLOT).first()
+
+
+def readiness():
+    """Read-only, secret-free diagnostics; never contacts the gateway."""
+    cfg=current_app.config
+    slug=cfg.get("MOJAPOS_LIVE_TEST_PROJECT_SLUG","")
+    p=Project.query.filter_by(slug=slug).first() if slug else None
+    phone=str(cfg.get("MOJAPOS_LIVE_TEST_PHONE") or "").strip().replace(" ","")
+    try:
+        initiation_payload(amount=LIVE_TEST_AMOUNT,phone_number=phone,external_id="preview-reference")
+        phone_ok=True
+    except ValueError:
+        phone_ok=False
+    s=slot()
+    c=Contribution.query.filter_by(public_reference=s.value,is_mock=False).first() if s else None
+    checks=[
+        ("Live test initiation enabled",bool(cfg.get("MOJAPOS_LIVE_TEST_ENABLED"))),
+        ("Live reconciliation enabled",bool(cfg.get("MOJAPOS_LIVE_TEST_RECONCILIATION_ENABLED"))),
+        ("Mock mode disabled",not cfg.get("MOJAPOS_MOCK_MODE")),
+        ("Sandbox mode disabled",not cfg.get("MOJAPOS_SANDBOX_ENABLED")),
+        ("Environment is LIVE",cfg.get("MOJAPOS_EXPECTED_ENVIRONMENT")=="LIVE"),
+        ("MojaPOS production API URL correct",str(cfg.get("MOJAPOS_API_URL","")).rstrip("/")=="https://mojapos.com/api"),
+        ("API key configured",bool(str(cfg.get("MOJAPOS_API_KEY") or "").strip())),
+        ("Webhook signing secret configured",bool(str(cfg.get("MOJAPOS_WEBHOOK_SECRET") or "").strip())),
+        ("Webhook signature verification enabled",bool(cfg.get("MOJAPOS_VERIFY_WEBHOOK_SIGNATURE"))),
+        ("Configured project is an approved, published fictional project",bool(p and p.is_test and p.published and p.status=="approved")),
+        ("Configured MTN test-phone format valid",phone_ok),
+        ("One-time payment slot unused",s is None),
+    ]
+    return {"checks":checks,"ready":all(ok for _,ok in checks),"slug":slug,"project":p,
+            "slot_status":c.status if c else ("reserved (investigate)" if s else "unused")}
+
+
+def project_pilot():
+    """Only the authenticated super administrator sees the project checkout affordance."""
+    if not current_user.is_authenticated or not current_user.has_role("super_admin"):
+        return None
+    result=readiness()
+    s=slot()
+    c=None
+    if s:
+        c=Contribution.query.filter_by(public_reference=s.value,is_mock=False).first()
+    p=db.session.get(Project,c.project_id) if c else result["project"]
+    if not p or not p.is_test or not p.published:
+        return None
+    return {"slug":p.slug,"status":c.status if c else None,"ready":result["ready"],
+            "has_attempt":bool(s),
+            "amount":c.amount if c and c.status=="verified" and FinancialLedgerEntry.query.filter_by(
+                contribution_id=c.id,entry_type="live_test_contribution",is_mock=False).first() else None}
+
+
+def project_checkout_url(slug):
+    pilot=project_pilot()
+    if not pilot or pilot["slug"]!=slug:
+        abort(404)
+    return pilot
 
 
 def payment(ref, lock=False):
@@ -72,6 +129,13 @@ def settle_live(confirmation):
 @bp.get("/live-payment-test")
 @role_required("super_admin")
 def page():
+    return render_checkout()
+
+
+def render_checkout(slug=None):
+    if slug is not None:
+        project_checkout_url(slug)
+    diagnostics=readiness()
     provider=configured()
     s=slot()
     c=tx=p=None
@@ -94,7 +158,7 @@ def page():
         except ValueError:
             pass
     response=current_app.make_response(render_template("live_payment_test.html",c=c,tx=tx,p=p,ledger=ledger,
-        receipt_ref=receipt_ref,ready=ready,configured=bool(provider),last4=last4))
+        receipt_ref=receipt_ref,ready=ready and diagnostics["ready"],configured=bool(provider),last4=last4,diagnostics=diagnostics,checkout_slug=slug))
     response.headers["Cache-Control"]="no-store, private"
     return response
 
@@ -103,6 +167,13 @@ def page():
 @role_required("super_admin")
 @limiter.limit("3/minute")
 def start():
+    return start_checkout()
+
+
+def start_checkout(slug=None):
+    if slug is not None:
+        project_checkout_url(slug)
+    destination=url_for("public.live_support",slug=slug) if slug is not None else url_for("live_test.page")
     provider=configured()
     if not provider or not provider.can_initiate:
         abort(403)
@@ -110,7 +181,7 @@ def start():
         abort(400)
     if slot():
         flash("The one-time live test is already reserved. Check its status; do not retry.")
-        return redirect(url_for("live_test.page"))
+        return redirect(destination)
     p=Project.query.filter_by(slug=current_app.config["MOJAPOS_LIVE_TEST_PROJECT_SLUG"],is_test=True,
                               published=True,status="approved").populate_existing().with_for_update().first_or_404()
     ref=str(uuid4())
@@ -132,7 +203,7 @@ def start():
     except IntegrityError:
         db.session.rollback()
         if slot():
-            return redirect(url_for("live_test.page"))
+            return redirect(destination)
         abort(409)
     try:
         result=provider.initiate(amount=LIVE_TEST_AMOUNT,phone_number=provider.phone,external_id=ref)
@@ -161,13 +232,20 @@ def start():
         except IntegrityError:
             db.session.rollback()
             abort(409)
-    return redirect(url_for("live_test.page"))
+    return redirect(destination)
 
 
 @bp.post("/live-payment-test/check")
 @role_required("super_admin")
 @limiter.limit("12/minute")
 def check():
+    return check_checkout()
+
+
+def check_checkout(slug=None):
+    if slug is not None:
+        project_checkout_url(slug)
+    destination=url_for("public.live_support",slug=slug) if slug is not None else url_for("live_test.page")
     provider=configured()
     s=slot()
     if not provider or not s:
@@ -191,4 +269,4 @@ def check():
     c=Contribution.query.filter_by(public_reference=ref,is_mock=False).populate_existing().first_or_404()
     if request.headers.get("Accept")=="application/json":
         return jsonify(status=c.status)
-    return redirect(url_for("live_test.page"))
+    return redirect(destination)

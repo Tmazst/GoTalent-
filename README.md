@@ -32,4 +32,4 @@ See [VPS setup guide](docs/VPS_DEVELOPMENT_SETUP.md) for a separate database, a 
 
 ## Status
 
-Phase 4.2 controlled live acceptance test preview, not ready for public use. See [Phase 4.2 report](docs/PHASE_4_2_REPORT.md) and [MojaPOS contract](docs/MOJAPOS_INTEGRATION.md). No real applicants or financial data should be entered until later verification, security and compliance work is complete.
+Phase 4.3 project-led live acceptance test preview, not ready for public use. See [Phase 4.3 report](docs/PHASE_4_3_REPORT.md) and [MojaPOS contract](docs/MOJAPOS_INTEGRATION.md). No real applicants or financial data should be entered until later verification, security and compliance work is complete.
