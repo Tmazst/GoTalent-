@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Review KYC · GoTalent{% endblock %}
+{% block content %}
+<section class="kyc-shell">
+  <a href="{{url_for('kyc.queue')}}">← Review queue</a>
+  <h1>Review identity</h1>
+  <p class="muted">Application #{{s.id}} · Development evidence only</p>
+  <div class="card">
+    <p class="eyebrow">{{s.status|replace('_',' ')}}</p>
+    <h2>{{s.legal_name}}</h2>
+    <dl class="kyc-details"><dt>Date of birth</dt><dd>{{s.date_of_birth}} ({{age}} years)</dd><dt>Citizenship</dt><dd>{{s.citizenship}}</dd><dt>Region</dt><dd>{{s.region}}</dd>{% if s.guardian_name %}<dt>Guardian</dt><dd>{{s.guardian_name}} · {{s.guardian_relationship}}</dd>{% endif %}</dl>
+    <h3>Private evidence</h3>
+    <div class="actions"><a class="quiet" href="{{url_for('kyc.evidence',submission_id=s.id,kind='id')}}">Download ID</a><a class="quiet" href="{{url_for('kyc.evidence',submission_id=s.id,kind='photo')}}">Download photo</a>{% if s.guardian_key %}<a class="quiet" href="{{url_for('kyc.evidence',submission_id=s.id,kind='guardian')}}">Download guardian consent</a>{% endif %}</div>
+    {% if s.feedback %}<p><strong>Feedback:</strong> {{s.feedback}}</p>{% endif %}{% if s.reviewed_at %}<small>Reviewed {{s.reviewed_at.date()}}</small>{% endif %}
+  </div>
+  {% if s.status=='pending' and enabled and s.applicant.user_id!=current_user.id %}
+  <form class="card fields kyc-form" method="post">
+    <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+    <h2>Review decision</h2>
+    <label>Decision<select name="decision" required><option value="">Select your decision</option><option value="verified">Verify test application</option><option value="changes_requested">Request changes</option><option value="rejected">Reject</option></select></label>
+    <label>Feedback to applicant<textarea name="feedback" rows="4" maxlength="1000" placeholder="Required for changes or rejection. Do not include identity numbers."></textarea></label>
+    <label class="check"><input type="checkbox" name="checked"> I manually reviewed all required evidence and checked age, citizenship and guardian consent where applicable (required for verification).</label>
+    <button class="button">Save decision</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

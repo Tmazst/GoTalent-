@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section><h1>Explore projects</h1><form method="get" class="search"><input name="q" aria-label="Search projects" placeholder="Search projects" value="{{request.args.get('q','')}}"><button class="button">Search</button></form>{% include 'project_cards.html' %}</section>{% endblock %}

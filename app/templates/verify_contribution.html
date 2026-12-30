@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block content %}
+<section class="card"><h1>Verify a contribution</h1><p>Enter your GoTalent public payment reference. Test receipts only are available during development.</p>
+{% if missing %}<div class="notice" role="alert">No publicly available contribution matches that reference.</div>{% endif %}
+<form method="get"><label>Public reference<input name="reference" maxlength="36" required></label><button class="button">Check reference</button></form></section>{% endblock %}

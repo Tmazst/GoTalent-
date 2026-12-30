@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Identity verification · GoTalent{% endblock %}
+{% block content %}
+<section class="kyc-shell">
+  <a href="{{url_for('applicant.dashboard')}}">← My account</a>
+  <h1>Identity verification</h1>
+  <p>To qualify, you must be an Eswatini citizen aged 16–38. Your evidence is private and will be manually reviewed.</p>
+  <div class="notice"><strong>Development testing only.</strong> Do not upload genuine identity documents, personal photographs or signed consent documents. Use fictional information and sample images.</div>
+  <div class="card status-card {{s.status if s else 'not_submitted'}}">
+    <p class="eyebrow">Verification status</p>
+    <h2>{{{'pending':'Under review','verified':'Verified (test)','changes_requested':'Changes requested','rejected':'Rejected'}.get(s.status if s else '', 'Not submitted')}}</h2>
+    {% if s and s.feedback %}<p>{{s.feedback}}</p>{% endif %}
+    {% if s %}<small>Submission #{{s.id}} · {{s.created_at.date()}}</small>{% if s.status=='pending' %}<p class="success-note" role="status">Received successfully. Your application is now in the administrator review queue.</p>{% endif %}
+      <div class="actions"><a href="{{url_for('kyc.evidence',submission_id=s.id,kind='id')}}">ID evidence</a><a href="{{url_for('kyc.evidence',submission_id=s.id,kind='photo')}}">Profile photo</a>{% if s.guardian_key %}<a href="{{url_for('kyc.evidence',submission_id=s.id,kind='guardian')}}">Guardian consent</a>{% endif %}</div>
+    {% endif %}
+  </div>
+  {% if not s %}<p class="muted">No KYC application has been received yet. Registering an account does not submit KYC.</p>{% endif %}
+  {% if editable and enabled %}
+  <form method="post" enctype="multipart/form-data" class="card fields kyc-form" data-upload-form data-kyc-form>
+    {% if error %}<div class="form-error" role="alert" tabindex="-1"><strong>Not submitted.</strong> {{error}} Select the images again and resubmit.</div>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+    <div class="step-strip"><span>1 · Details</span><span>2 · Evidence</span><span>3 · Submit</span></div><h2>Personal details</h2>
+    <label>Full legal name<input name="legal_name" maxlength="150" value="{{request.form.get('legal_name',s.legal_name if s else '')}}" required></label>
+    <div class="grid kyc-two">
+      <label>Date of birth<input type="date" name="date_of_birth" value="{{request.form.get('date_of_birth',s.date_of_birth.isoformat() if s else '')}}" required></label>
+      <label>Citizenship<select name="citizenship" required><option value="">Select</option>{% for v in ['Eswatini','Other'] %}<option {% if request.form.get('citizenship',s.citizenship if s else '')==v %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
+    </div>
+    <label>Region<select name="region" required><option value="">Select your region</option>{% for r in regions %}<option {% if request.form.get('region',s.region if s else p.region)==r %}selected{% endif %}>{{r}}</option>{% endfor %}</select></label>
+    <h2>Supporting evidence</h2>
+    <p class="muted">Use legible JPEG or PNG sample images. Images are prepared on your device when supported. Server limit: 2 MB, 6 megapixels per file; no PDFs or videos.</p>
+    <label>National identity document<input name="national_id" type="file" accept="image/jpeg,image/png" required></label>
+    <label>Profile photograph<input name="profile_photo" type="file" accept="image/jpeg,image/png" required></label>
+    <div data-guardian class="fields"><h2>Parent or guardian consent</h2>
+    <p class="muted">Required only for applicants aged 16–17. Leave blank if you are 18 or older. Use a fictional guardian and mock signed consent.</p>
+    <label>Guardian full name<input name="guardian_name" maxlength="150" value="{{request.form.get('guardian_name',s.guardian_name or '' if s else '')}}"></label>
+    <label>Relationship<select name="guardian_relationship"><option value="">Select if applicable</option>{% for r in relationships %}<option {% if request.form.get('guardian_relationship',s.guardian_relationship if s else '')==r %}selected{% endif %}>{{r}}</option>{% endfor %}</select></label>
+    <label>Signed consent image<input type="file" name="guardian_consent" accept="image/jpeg,image/png"></label></div>
+    <label class="check"><input type="checkbox" name="test_data" required> I confirm all submitted information and images are fictional test data.</label>
+    <div class="upload-status" role="status" aria-live="polite"></div><button class="button" data-submit>Submit for review</button>
+  </form>
+  {% elif editable %}<div class="card"><p>Test submissions are disabled. The development administrator may enable them after deployment.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

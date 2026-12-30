@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% block content %}
+<section class="card"><h1>Live MojaPOS payment test</h1>
+<div class="notice">Real money · restricted to one E1.00 payment by the super administrator. This tests the gateway, not public fundraising. No disbursement is available.</div>
+{% if c %}
+<h2>{{p.title}}</h2><p>Real payment amount: <strong>E{{'%.2f'|format(c.amount)}}</strong></p><p>Status: <strong>{{c.status|title}}</strong></p>
+<p>GoTalent reference:</p><p class="payment-reference">{{c.public_reference}}</p>
+{% if tx.provider_reference.startswith('init_') %}<p>Gateway initiation unconfirmed. Do not repeat this payment. Wait for a signed callback or investigate the existing reference with MojaPOS.</p>{% else %}<p>Gateway transaction ID:</p><p class="payment-reference">{{tx.provider_reference}}</p>{% endif %}
+{% if receipt_ref %}<p>MojaPOS response reference (compare against your WhatsApp receipt):</p><p class="payment-reference">{{receipt_ref}}</p>{% endif %}
+{% if ledger %}<p>Verified real acceptance-test ledger: <strong>E{{'%.2f'|format(ledger.amount)}}</strong>. Excluded from public project donation totals and withdrawals.</p>{% endif %}
+{% if c.status=='pending' and configured and not tx.provider_reference.startswith('init_') %}
+<form method="post" action="{{url_for('public.live_support_check',slug=checkout_slug) if checkout_slug else url_for('live_test.check')}}" data-payment-status><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><button class="button">Check payment status</button><p data-payment-message role="status">Approve the request on your own MTN MoMo device. This page checks status automatically.</p></form>
+{% else %}<a class="button" href="{{url_for('public.live_support',slug=checkout_slug) if checkout_slug else url_for('live_test.page')}}">Refresh status</a>{% endif %}
+<p>The one-time test slot is consumed. Do not make a second payment.</p>
+{% elif ready %}<h2>{{p.title}}</h2><p>Configured MTN number ending in <strong>{{last4}}</strong>.</p>
+<p>After confirming the number and merchant are yours, enter REAL E1 to request a real E1.00 debit. You must still approve it on your phone.</p>
+<form method="post" action="{{url_for('public.live_support_start',slug=checkout_slug) if checkout_slug else url_for('live_test.start')}}"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>Type REAL E1<input name="confirm" required autocomplete="off"></label><button class="button">Request E1 real payment</button></form>
+{% else %}<p>Live initiation is disabled or configuration is incomplete. Check the readiness results below.</p>{% endif %}
+<h2>Live checkout readiness</h2><ul>{% for label,ok in diagnostics.checks %}<li><strong>{{"OK" if ok else "Required / blocked"}}</strong> — {{label}}</li>{% endfor %}</ul><p>These checks confirm local configuration only; they do not validate keys with MojaPOS or initiate a charge.</p>{% if p and p.published %}<p><a href="{{url_for('public.detail',slug=p.slug)}}">Back to project</a></p>{% endif %}<p><a href="{{url_for('admin.dashboard')}}">Back to administration</a></p></section>{% endblock %}

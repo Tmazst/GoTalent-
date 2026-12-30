@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section><h1>Audit logs</h1><div class="card">{% for l in logs %}<p>{{l.created_at}} · {{l.action}} · {{l.entity}} #{{l.entity_id}} · Actor {{l.actor_id}}</p>{% else %}<p>No records.</p>{% endfor %}</div></section>{% endblock %}

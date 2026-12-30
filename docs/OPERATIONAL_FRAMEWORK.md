@@ -1,0 +1,5 @@
+# Operational framework
+
+Confirmed: eligible applicants aged 16–38 inclusive, Eswatini citizenship, verified KYC, national ID and profile photo. Guided proposal plus supporting photos, video and other evidence; reviewed before publication. Initial payment method MTN Mobile Money via MojaPOS. Supporters receive payment references through the existing WhatsApp process and can verify their contribution through GoTalent. Public project financial progress records show confirmed contributions and disbursements. Physical collection at MojaPOS premises or verified transfer, signed acknowledgement and consented photographic evidence. Confidential identity, guardian and payment details must not be published.
+
+Proposed safeguards: separate public reference, guardian consent and appropriate protections for under-18 applicants, redacted public evidence, private access-controlled document storage. Confirm custody, settlement, refund and privacy obligations before collecting real funds. Supporter registration requirement, fees, duration, partial funding, refunds, minimum contribution and post-funding rules require confirmation. No investment returns, equity or lending.

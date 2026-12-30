@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block content %}
+<section><h1>Test payment reconciliation</h1><div class="notice">Read-only monitoring. Local simulated and provider sandbox payments are never real funds. Payment confirmation is automatic; administrators do not approve contributions.</div>
+{% for c,p,tx in rows %}<article class="card"><h2>{{p.title}}</h2><p>E{{'%.2f'|format(c.amount)}} · <strong>{{c.status|title}}</strong> · MTN MoMo ({{'sandbox' if tx.provider=='mojapos_sandbox' else 'simulation'}})</p><p class="payment-reference">Public reference: {{c.public_reference}}</p><p class="payment-reference">Gateway ID: {{tx.provider_reference}}</p></article>{% else %}<p>No test payments yet.</p>{% endfor %}
+{% if page>1 %}<a href="{{url_for('contributions.queue',page=page-1)}}">Previous</a>{% endif %} {% if has_next %}<a href="{{url_for('contributions.queue',page=page+1)}}">Next</a>{% endif %}</section>{% endblock %}
