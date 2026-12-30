@@ -20,6 +20,22 @@ def register_commands(app):
         click.echo("Ready for operator confirmation." if report["ready"] else "Not ready for new live initiation.")
         click.echo("No payment request sent. No secrets printed.")
 
+    @app.cli.command("live-payment-inspect")
+    @click.option("--gateway-id",default=None,help="Actual transaction ID obtained from the merchant dashboard; performs a GET only.")
+    @click.option("--apply",is_flag=True,help="Apply a matching terminal authenticated status to the existing attempt.")
+    def live_payment_inspect(gateway_id,apply):
+        """Inspect one existing payment; never initiate or retry."""
+        import json
+        from .blueprints.live_test import inspect_live_attempt
+        if apply and not gateway_id:
+            raise click.ClickException("--apply requires --gateway-id")
+        try:
+            result=inspect_live_attempt(gateway_id,apply=apply)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from None
+        click.echo(json.dumps(result,indent=2))
+        click.echo("No payment initiation or retry sent.")
+
     @app.cli.command("seed")
     def seed():
         for role in ROLES:

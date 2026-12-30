@@ -137,7 +137,18 @@ SANDBOX_PROVIDER = "mojapos_sandbox"
 ALLOWED_API_BASES = {"https://mojapos.com/api", "https://sandbox.mojapos.com/v1"}
 
 class GatewayUnavailable(RuntimeError):
-    """Unknown outcome: do not automatically retry an initiation."""
+    """Unknown outcome; only bounded diagnostic metadata is safe to retain."""
+    def __init__(self, message="Gateway outcome unknown", *, category="unknown", http_status=None):
+        super().__init__(message)
+        self.category = category if category in {
+            "http_error", "redirect", "timeout", "dns", "tls", "connection",
+            "invalid_json", "invalid_response", "response_too_large", "unknown"
+        } else "unknown"
+        self.http_status = http_status if type(http_status) is int and 100 <= http_status <= 599 else None
+
+    def diagnostic(self):
+        return {"category": self.category, "http_status": self.http_status}
+
 
 
 class SandboxProvider:
@@ -155,8 +166,10 @@ class SandboxProvider:
 
     def _request(self, method, path, payload=None):
         import json
+        import socket
+        import ssl
         from urllib.request import Request, build_opener, HTTPRedirectHandler
-        from urllib.error import URLError
+        from urllib.error import URLError, HTTPError
         from http.client import HTTPException
         class NoRedirect(HTTPRedirectHandler):
             def redirect_request(self, *args, **kwargs):
@@ -164,17 +177,34 @@ class SandboxProvider:
         req = Request(self.base + path, method=method,
             data=json.dumps(payload).encode() if payload is not None else None,
             headers={"Authorization": "Bearer " + self.key, "Content-Type":"application/json", "Accept":"application/json"})
+        http_status=None
+        self.last_http_status=None
         try:
             with build_opener(NoRedirect()).open(req, timeout=8) as response:
+                http_status=getattr(response,"status",200)
+                self.last_http_status=http_status
                 raw = response.read(65537)
                 if len(raw)>65536:
-                    raise GatewayUnavailable("Response too large")
-                result=json.loads(raw)
+                    raise GatewayUnavailable("Response too large",category="response_too_large",http_status=http_status)
+                try:
+                    result=json.loads(raw)
+                except (ValueError,UnicodeError):
+                    raise GatewayUnavailable("Invalid gateway JSON",category="invalid_json",http_status=http_status) from None
                 if not isinstance(result, dict):
-                    raise GatewayUnavailable("Invalid gateway response")
+                    raise GatewayUnavailable("Invalid gateway response",category="invalid_response",http_status=http_status)
                 return result
-        except (URLError, OSError, ValueError, HTTPException):
-            raise GatewayUnavailable("Gateway response unavailable") from None
+        except HTTPError as exc:
+            code=exc.code
+            exc.close()
+            raise GatewayUnavailable("Gateway HTTP error", category="redirect" if 300<=code<400 else "http_error",http_status=code) from None
+        except (URLError, OSError, HTTPException) as exc:
+            reason=exc.reason if isinstance(exc,URLError) else exc
+            category=("timeout" if isinstance(reason,(TimeoutError,socket.timeout)) else
+                      "dns" if isinstance(reason,socket.gaierror) else
+                      "tls" if isinstance(reason,ssl.SSLError) else "connection")
+            raise GatewayUnavailable("Gateway connection unavailable",category=category,http_status=http_status) from None
+        except ValueError:
+            raise GatewayUnavailable("Invalid gateway response",category="invalid_response",http_status=http_status) from None
 
     def initiate(self, *, amount, phone_number, external_id):
         return self._request("POST", PAYMENT_INITIATE_ENDPOINT,

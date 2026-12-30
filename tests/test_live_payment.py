@@ -148,3 +148,58 @@ def test_project_checkout_diagnostics(app):
     assert "BLOCKED: Live test initiation enabled" in result.output
     assert "test-secret" not in result.output and "+26876000000" not in result.output
     assert "No payment request sent." in result.output and Contribution.query.count()==0
+
+
+def test_http_rejection_diagnostic_and_inspection(app,monkeypatch):
+    from urllib.error import HTTPError
+    from io import BytesIO
+    p,admin=published(app);configure(app,p)
+    calls=[]
+    class Opener:
+        def open(self,req,timeout):
+            calls.append(req.get_method())
+            raise HTTPError(req.full_url,401,"unauthorized",{},BytesIO(b"private-secret-body"))
+    monkeypatch.setattr("urllib.request.build_opener",lambda *args:Opener())
+    assert admin.post(URL+"/start",data={"confirm":"REAL E1"}).status_code==302
+    c=Contribution.query.one()
+    assert c.status=="pending" and FinancialLedgerEntry.query.count()==0
+    assert b"http_error" in admin.get(URL).data and b"HTTP 401" in admin.get(URL).data
+    result=app.test_cli_runner().invoke(args=["live-payment-inspect"])
+    assert result.exit_code==0 and '"http_status": 401' in result.output
+    assert "private-secret-body" not in result.output and "test-key" not in result.output
+    assert calls==["POST"]
+
+
+def test_recover_existing_with_get_only(app,monkeypatch):
+    p,admin=published(app);configure(app,p)
+    calls=[]
+    def request(self,method,path,payload=None):
+        calls.append(method)
+        if method=="POST":
+            raise GatewayUnavailable(category="timeout")
+        c=Contribution.query.one()
+        return {"transactionId":"gateway_live_123","reference":c.public_reference,"status":"COMPLETED","currency":"SZL","environment":"LIVE","amount":"1.00"}
+    monkeypatch.setattr(LiveTestProvider,"_request",request)
+    assert admin.post(URL+"/start",data={"confirm":"REAL E1"}).status_code==302
+    c=Contribution.query.one()
+    app.config["MOJAPOS_LIVE_TEST_ENABLED"]=False
+    cli=app.test_cli_runner()
+    result=cli.invoke(args=["live-payment-inspect","--gateway-id","gateway_live_123"])
+    assert result.exit_code==0 and "Authenticated matching terminal" in result.output
+    assert c.status=="pending" and calls==["POST","GET"]
+    result=cli.invoke(args=["live-payment-inspect","--gateway-id","gateway_live_123","--apply"])
+    assert result.exit_code==0 and '"applied": true' in result.output
+    assert c.status=="verified" and FinancialLedgerEntry.query.count()==1 and calls==["POST","GET","GET"]
+
+
+def test_get_recovery_rejects_mismatched_reference(app,monkeypatch):
+    p,admin=published(app);configure(app,p)
+    def request(self,method,path,payload=None):
+        if method=="POST":
+            raise GatewayUnavailable(category="timeout")
+        return {"transactionId":"gateway_live_123","reference":"other_reference","status":"COMPLETED","currency":"SZL","environment":"LIVE","amount":"1.00"}
+    monkeypatch.setattr(LiveTestProvider,"_request",request)
+    assert admin.post(URL+"/start",data={"confirm":"REAL E1"}).status_code==302
+    result=app.test_cli_runner().invoke(args=["live-payment-inspect","--gateway-id","gateway_live_123","--apply"])
+    assert result.exit_code==0 and "did not establish" in result.output
+    assert Contribution.query.one().status=="pending" and FinancialLedgerEntry.query.count()==0

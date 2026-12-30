@@ -4,7 +4,7 @@
 {% if c %}
 <h2>{{p.title}}</h2><p>Real payment amount: <strong>E{{'%.2f'|format(c.amount)}}</strong></p><p>Status: <strong>{{c.status|title}}</strong></p>
 <p>GoTalent reference:</p><p class="payment-reference">{{c.public_reference}}</p>
-{% if tx.provider_reference.startswith('init_') %}<p>Gateway initiation unconfirmed. Do not repeat this payment. Wait for a signed callback or investigate the existing reference with MojaPOS.</p>{% else %}<p>Gateway transaction ID:</p><p class="payment-reference">{{tx.provider_reference}}</p>{% endif %}
+{% if gateway_diagnostic %}<p>Last gateway diagnostic: <strong>{{gateway_diagnostic.category}}</strong>{% if gateway_diagnostic.http_status %} · HTTP {{gateway_diagnostic.http_status}}{% endif %}.</p>{% endif %}{% if tx.provider_reference.startswith('init_') %}<p>Gateway initiation unconfirmed. Do not repeat this payment. Wait for a signed callback or investigate the existing reference with MojaPOS.</p>{% else %}<p>Gateway transaction ID:</p><p class="payment-reference">{{tx.provider_reference}}</p>{% endif %}
 {% if receipt_ref %}<p>MojaPOS response reference (compare against your WhatsApp receipt):</p><p class="payment-reference">{{receipt_ref}}</p>{% endif %}
 {% if ledger %}<p>Verified real acceptance-test ledger: <strong>E{{'%.2f'|format(ledger.amount)}}</strong>. Excluded from public project donation totals and withdrawals.</p>{% endif %}
 {% if c.status=='pending' and configured and not tx.provider_reference.startswith('init_') %}

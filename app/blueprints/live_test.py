@@ -141,11 +141,15 @@ def render_checkout(slug=None):
     c=tx=p=None
     ledger=None
     receipt_ref=None
+    gateway_diagnostic=None
     if s:
         c,tx,p=payment(s.value)
         ledger=FinancialLedgerEntry.query.filter_by(contribution_id=c.id,entry_type="live_test_contribution",is_mock=False).first()
         note=AuditLog.query.filter_by(entity="contribution",entity_id=str(c.id),action="mojapos_live_test_gateway_accepted").order_by(AuditLog.id.desc()).first()
         receipt_ref=note.details.get("provider_reference") if note and isinstance(note.details,dict) else None
+        diagnostic=AuditLog.query.filter_by(entity="contribution",entity_id=str(c.id),action="mojapos_live_test_gateway_uncertain").order_by(AuditLog.id.desc()).first()
+        if diagnostic and isinstance(diagnostic.details,dict):
+            gateway_diagnostic=diagnostic.details
     else:
         p=Project.query.filter_by(slug=current_app.config["MOJAPOS_LIVE_TEST_PROJECT_SLUG"],is_test=True,published=True,status="approved").first()
     ready=False
@@ -158,7 +162,7 @@ def render_checkout(slug=None):
         except ValueError:
             pass
     response=current_app.make_response(render_template("live_payment_test.html",c=c,tx=tx,p=p,ledger=ledger,
-        receipt_ref=receipt_ref,ready=ready and diagnostics["ready"],configured=bool(provider),last4=last4,diagnostics=diagnostics,checkout_slug=slug))
+        receipt_ref=receipt_ref,gateway_diagnostic=gateway_diagnostic,ready=ready and diagnostics["ready"],configured=bool(provider),last4=last4,diagnostics=diagnostics,checkout_slug=slug))
     response.headers["Cache-Control"]="no-store, private"
     return response
 
@@ -205,12 +209,19 @@ def start_checkout(slug=None):
         if slot():
             return redirect(destination)
         abort(409)
+    current_app.logger.warning("MojaPOS live test outbound POST /payments/pay ref=%s",ref)
     try:
         result=provider.initiate(amount=LIVE_TEST_AMOUNT,phone_number=provider.phone,external_id=ref)
         gateway=reference(result.get("transactionId"))
         if gateway.startswith(("init_","mock_")) or result.get("environment","LIVE")!="LIVE":
             raise ValueError()
-    except (GatewayUnavailable,ValueError):
+    except (GatewayUnavailable,ValueError) as exc:
+        details=exc.diagnostic() if isinstance(exc,GatewayUnavailable) else {"category":"invalid_initiation_response","http_status":getattr(provider,"last_http_status",None)}
+        current_app.logger.warning("MojaPOS live test uncertain ref=%s category=%s http_status=%s",ref,details["category"],details["http_status"])
+        c,tx,p=payment(ref,lock=True)
+        db.session.add(AuditLog(action="mojapos_live_test_gateway_uncertain",entity="contribution",
+                                entity_id=str(c.id),details=details))
+        db.session.commit()
         flash("Initiation is uncertain. Keep the saved reference and check MojaPOS; do not repeat the payment.")
     else:
         c,tx,p=payment(ref,lock=True)
@@ -225,6 +236,7 @@ def start_checkout(slug=None):
             details["provider_reference"]=reference(result.get("providerReference"))
         except ValueError:
             pass
+        current_app.logger.warning("MojaPOS live test gateway ID recorded ref=%s",ref)
         db.session.add(AuditLog(action="mojapos_live_test_gateway_accepted",entity="contribution",
                                 entity_id=str(c.id),details=details))
         try:
@@ -270,3 +282,54 @@ def check_checkout(slug=None):
     if request.headers.get("Accept")=="application/json":
         return jsonify(status=c.status)
     return redirect(destination)
+
+def inspect_live_attempt(gateway_id=None, apply=False):
+    """Inspect persisted data, or do an authenticated GET against a supplied gateway ID.
+
+    Never sends a payment POST. Only terminal matching responses may be applied.
+    """
+    s=slot()
+    if not s:
+        return {"slot":"unused"}
+    c,tx,p=payment(s.value)
+    result={"slot":"reserved","reference":c.public_reference,"status":c.status,
+            "amount":str(c.amount),"provider":tx.provider,
+            "gateway_recorded":not tx.provider_reference.startswith("init_"),
+            "gateway_id":tx.provider_reference if not tx.provider_reference.startswith("init_") else None}
+    note=AuditLog.query.filter_by(entity="contribution",entity_id=str(c.id),action="mojapos_live_test_gateway_uncertain").order_by(AuditLog.id.desc()).first()
+    if note and isinstance(note.details,dict):
+        result["diagnostic"]=note.details
+    if not gateway_id:
+        if apply:
+            raise ValueError("A verified merchant gateway ID is required for apply")
+        return result
+    provider=configured()
+    if not provider:
+        raise ValueError("Live reconciliation is not configured")
+    gateway_id=reference(gateway_id)
+    if gateway_id.startswith(("init_","mock_")):
+        raise ValueError("Use the actual MojaPOS transaction ID")
+    if result["gateway_recorded"] and tx.provider_reference!=gateway_id:
+        raise ValueError("Gateway ID differs from saved transaction")
+    ref=c.public_reference
+    amount=c.amount
+    db.session.rollback()
+    try:
+        record=provider.status(gateway_id)
+    except GatewayUnavailable as exc:
+        result["lookup_diagnostic"]=exc.diagnostic()
+        return result
+    try:
+        confirmation=status_confirmation(record,ref,gateway_id)
+        if confirmation.environment!="LIVE" or confirmation.amount!=amount:
+            raise ValueError("Environment or amount mismatch")
+    except ValueError:
+        result["lookup"]="Response did not establish a matching terminal LIVE transaction"
+        return result
+    result["lookup"]="Authenticated matching terminal LIVE transaction"
+    result["confirmed_status"]=confirmation.status
+    if apply:
+        settle_live(confirmation)
+        db.session.commit()
+        result["applied"]=True
+    return result
